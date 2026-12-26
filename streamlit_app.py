@@ -2,6 +2,9 @@ import io
 import os
 import sqlite3
 
+from src.change_alerts import (find_deteriorations, find_evidence, load_decisions,
+                               load_passages, new_reasons, portfolio_context, save_decision)
+
 import streamlit as st
 
 try:
@@ -26,17 +29,17 @@ except ImportError as e:
     )
     st.stop()
 
-NAVY = "#12233F"
-STEEL = "#2E4A6B"
-ACCENT = "#3E8ED0"
-GRAY = "#7A8699"
-BG = "#F4F6F9"
+NAVY = "#E5E7EB"
+STEEL = "#6B8FC2"
+ACCENT = "#3B82F6"
+GRAY = "#9AA4B5"
+BG = "#111216"
 RED = "#C0392B"
 GREEN = "#1E8F5F"
 YELLOW = "#D4A017"
 ORANGE = "#D9791E"
 
-PALETTE = [NAVY, ACCENT, STEEL, "#6C8FBF", "#9FB6D9", GRAY, "#5A7A9A", "#B8C4D4", "#D6DEE8"]
+PALETTE = ["#1D4ED8", ACCENT, STEEL, "#6C8FBF", "#9FB6D9", GRAY, "#5A7A9A", "#B8C4D4", "#D6DEE8"]
 BUCKET_COLORS = {"Green": GREEN, "Yellow": YELLOW, "Orange": ORANGE, "Red": RED}
 
 
@@ -114,10 +117,10 @@ st.markdown(f"""
 <style>
 .stApp {{ background-color: {BG}; }}
 .metric-card {{
-    background-color: white;
+    background-color: #1a1c22;
     border-radius: 10px;
     padding: 18px 20px;
-    border: 1px solid #E1E6ED;
+    border: 1px solid #2a2d36;
     box-shadow: 0 1px 3px rgba(0,0,0,0.04);
 }}
 .metric-label {{ color: {GRAY}; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; }}
@@ -129,7 +132,7 @@ st.markdown(f"""
     border-left: 4px solid {GRAY};
     padding: 10px 14px;
     margin-bottom: 8px;
-    background-color: white;
+    background-color: #1a1c22;
     border-radius: 4px;
 }}
 .concern-title {{ font-weight: 700; color: {NAVY}; }}
@@ -181,7 +184,7 @@ amendments = amendments[amendments["ticker"] == selected_ticker].copy() if not a
 financial_metrics = financial_metrics[financial_metrics["ticker"] == selected_ticker].copy()
 
 st.sidebar.caption(f"{len(filings)} quarters loaded for {selected_ticker}")
-page = st.sidebar.radio("Section", ["Overview", "Composition", "Risk & Changes", "Watchlist", "Data Quality"])
+page = st.sidebar.radio("Section", ["Overview", "Composition", "Risk & Changes", "Watchlist", "What Changed", "Data Quality"])
 
 period_options = sorted(filings["period_end"].unique(), reverse=True)
 selected_period = period_options[0]
@@ -246,7 +249,7 @@ if page == "Overview":
                               name="Fair Value", line=dict(color=NAVY, width=3)))
     fig.add_trace(go.Scatter(x=trend["period_end"], y=trend["total_cost"],
                               name="Amortized Cost", line=dict(color=ACCENT, width=3, dash="dot")))
-    fig.update_layout(plot_bgcolor="white", paper_bgcolor="white", height=380,
+    fig.update_layout(plot_bgcolor="#111216", paper_bgcolor="#111216", font_color="#E5E7EB", height=380,
                        margin=dict(l=10, r=10, t=10, b=10), legend=dict(orientation="h", y=1.1))
     st.plotly_chart(fig, width='stretch')
 
@@ -285,7 +288,7 @@ if page == "Overview":
             st.write("")
             fig = px.line(leverage_trend, x="period_end", y="value", markers=True,
                           color_discrete_sequence=[STEEL])
-            fig.update_layout(height=280, plot_bgcolor="white", paper_bgcolor="white",
+            fig.update_layout(height=280, plot_bgcolor="#111216", paper_bgcolor="#111216", font_color="#E5E7EB",
                               margin=dict(l=10, r=10, t=10, b=10), yaxis_title="Debt / Equity")
             st.plotly_chart(fig, width='stretch')
 
@@ -308,7 +311,7 @@ if page == "Overview":
                 if "net_assets" in debt_vs_equity.columns:
                     fig.add_trace(go.Scatter(x=debt_vs_equity["period_end"], y=debt_vs_equity["net_assets"],
                                               name="Net Assets", line=dict(color=ACCENT, width=3, dash="dot")))
-                fig.update_layout(height=280, plot_bgcolor="white", paper_bgcolor="white",
+                fig.update_layout(height=280, plot_bgcolor="#111216", paper_bgcolor="#111216", font_color="#E5E7EB",
                                   margin=dict(l=10, r=10, t=10, b=10), legend=dict(orientation="h", y=1.15))
                 st.plotly_chart(fig, width='stretch')
         with col_b:
@@ -317,7 +320,7 @@ if page == "Overview":
                             unsafe_allow_html=True)
                 fig = px.line(cash_trend, x="period_end", y="value", markers=True,
                               color_discrete_sequence=[GREEN])
-                fig.update_layout(height=280, plot_bgcolor="white", paper_bgcolor="white",
+                fig.update_layout(height=280, plot_bgcolor="#111216", paper_bgcolor="#111216", font_color="#E5E7EB",
                                   margin=dict(l=10, r=10, t=10, b=10), yaxis_title="$")
                 st.plotly_chart(fig, width='stretch')
 
@@ -368,8 +371,8 @@ elif page == "Composition":
     top15 = issuer_summary.head(15)
     fig = px.bar(top15, x="fair_value", y="issuer", orientation="h",
                  color_discrete_sequence=[NAVY])
-    fig.update_layout(yaxis=dict(autorange="reversed"), height=460, plot_bgcolor="white",
-                       paper_bgcolor="white", margin=dict(l=10, r=10, t=10, b=10),
+    fig.update_layout(yaxis=dict(autorange="reversed"), height=460, plot_bgcolor="#111216",
+                       paper_bgcolor="#111216", font_color="#E5E7EB", margin=dict(l=10, r=10, t=10, b=10),
                        xaxis_title="Fair Value ($M)", yaxis_title="")
     st.plotly_chart(fig, width='stretch')
 
@@ -456,8 +459,8 @@ elif page == "Risk & Changes":
     fig_data = markdown_ranked.head(15)
     fig = px.bar(fig_data, x="markdown_pct", y="issuer", orientation="h",
                  color="markdown_pct", color_continuous_scale=[RED, GRAY, GREEN])
-    fig.update_layout(yaxis=dict(autorange="reversed"), height=460, plot_bgcolor="white",
-                       paper_bgcolor="white", margin=dict(l=10, r=10, t=10, b=10),
+    fig.update_layout(yaxis=dict(autorange="reversed"), height=460, plot_bgcolor="#111216",
+                       paper_bgcolor="#111216", font_color="#E5E7EB", margin=dict(l=10, r=10, t=10, b=10),
                        xaxis_title="Fair Value vs Cost (%)", yaxis_title="", coloraxis_showscale=False)
     st.plotly_chart(fig, width='stretch')
 
@@ -489,7 +492,7 @@ elif page == "Risk & Changes":
     st.markdown("<div class='section-header'>Non-Accrual Trend</div>", unsafe_allow_html=True)
     fig = px.line(non_accrual_trend, x="period_end", y="non_accrual_pct", markers=True,
                   color_discrete_sequence=[RED])
-    fig.update_layout(height=300, plot_bgcolor="white", paper_bgcolor="white",
+    fig.update_layout(height=300, plot_bgcolor="#111216", paper_bgcolor="#111216", font_color="#E5E7EB",
                        margin=dict(l=10, r=10, t=10, b=10), yaxis_title="% of Fair Value")
     st.plotly_chart(fig, width='stretch')
 
@@ -505,7 +508,7 @@ elif page == "Risk & Changes":
         st.caption("Share of portfolio fair value earning payment-in-kind interest, by quarter")
         fig = px.line(pik_trend, x="period_end", y="pik_pct", markers=True,
                       color_discrete_sequence=[ORANGE])
-        fig.update_layout(height=300, plot_bgcolor="white", paper_bgcolor="white",
+        fig.update_layout(height=300, plot_bgcolor="#111216", paper_bgcolor="#111216", font_color="#E5E7EB",
                            margin=dict(l=10, r=10, t=10, b=10), yaxis_title="% of Fair Value")
         st.plotly_chart(fig, width='stretch')
 
@@ -556,8 +559,8 @@ elif page == "Watchlist":
     dist_data = current_scores.sort_values("watchlist_score", ascending=False).head(30)
     fig = px.bar(dist_data, x="watchlist_score", y="issuer", orientation="h",
                  color="watchlist_bucket", color_discrete_map=BUCKET_COLORS)
-    fig.update_layout(yaxis=dict(autorange="reversed"), height=600, plot_bgcolor="white",
-                       paper_bgcolor="white", margin=dict(l=10, r=10, t=10, b=10),
+    fig.update_layout(yaxis=dict(autorange="reversed"), height=600, plot_bgcolor="#111216",
+                       paper_bgcolor="#111216", font_color="#E5E7EB", margin=dict(l=10, r=10, t=10, b=10),
                        xaxis_title="Watchlist Score", yaxis_title="", legend_title="")
     st.plotly_chart(fig, width='stretch')
 
@@ -658,3 +661,88 @@ elif page == "Data Quality":
                  "Derived from the filing's own footnote legend (detected fresh for each filing)"],
     })
     st.dataframe(coverage, width='stretch')
+
+
+if page == "What Changed":
+    st.title("What changed, and why?")
+    if prior_period is None:
+        st.info("At least two quarters are needed.")
+        st.stop()
+    st.caption(f"{selected_ticker} · {prior_period} → {selected_period} · rule-based scores")
+
+    alerts = find_deteriorations(holdings, selected_period, prior_period)
+    if alerts.empty:
+        st.success("No watchlist score went up this quarter.")
+        st.stop()
+
+    accession = filings.loc[filings["period_end"] == selected_period, "accession"].iloc[0]
+    passages = load_passages(f"raw/{selected_ticker}/{accession.replace('-', '')}/main_doc.htm")
+    if not passages:
+        st.warning("Filing text is not cached. Run run_pipeline.py to download it.")
+
+    conn = sqlite3.connect("parsed/dd_platform.db")
+    decisions = load_decisions(conn, selected_ticker, selected_period)
+    icons = {"Green": "🟢", "Yellow": "🟡", "Orange": "🟠", "Red": "🔴"}
+    reviewed = sum(decisions.get(i, ("Not reviewed", ""))[0] != "Not reviewed" for i in alerts["issuer"])
+
+    for column, label, value in zip(st.columns(4),
+                                    ["Got worse", "Now red", "Newly non-accrual", "Reviewed"],
+                                    [len(alerts), int((alerts["watchlist_bucket"] == "Red").sum()),
+                                     int(((alerts["non_accrual"] == 1) & (alerts["non_accrual_before"] == 0)).sum()),
+                                     f"{reviewed} / {len(alerts)}"]):
+        column.metric(label, value, border=True)
+
+    report = [f"# {selected_ticker}: changes to {selected_period}"]
+    for _, a in alerts.iterrows():
+        decision, note = decisions.get(a["issuer"], ("Not reviewed", ""))
+        report.append(f"\n## {a['issuer']}: {a['watchlist_bucket_before']} to {a['watchlist_bucket']}\n"
+                      f"New rules: {', '.join(new_reasons(a)) or 'none'}. Review: {decision}. {note}")
+
+    left, right = st.columns([2, 3], gap="large")
+    with left:
+        query = st.text_input("Search companies", placeholder="Search companies",
+                              label_visibility="collapsed")
+        shown = alerts[alerts["issuer"].str.contains(query, case=False, regex=False)]
+        if shown.empty:
+            st.info("No company matches.")
+            st.stop()
+        labels = {a["issuer"]: f"{icons[a['watchlist_bucket']]} {a['issuer']}" for _, a in shown.iterrows()}
+        with st.container(height=520, border=True):
+            issuer = st.radio("Company", list(labels), format_func=labels.get, label_visibility="collapsed")
+
+    a = alerts[alerts["issuer"] == issuer].iloc[0]
+    decision, note = decisions.get(issuer, ("Not reviewed", ""))
+    with right:
+        with st.container(border=True):
+            st.subheader(issuer)
+            st.markdown(f"{icons[a['watchlist_bucket_before']]} {a['watchlist_bucket_before']} → "
+                        f"{icons[a['watchlist_bucket']]} **{a['watchlist_bucket']}**")
+            one, two = st.columns(2)
+            one.metric("Watchlist score", int(a["watchlist_score"]),
+                       int(a["watchlist_score"] - a["watchlist_score_before"]), delta_color="inverse")
+            two.metric("Fair value / cost", f"{a['fv_cost_ratio']:.0f}%",
+                       f"{a['fv_cost_ratio'] - a['fv_cost_ratio_before']:+.0f} pts")
+            st.caption("New rules triggered: " + (", ".join(new_reasons(a)) or "none"))
+
+        with st.container(border=True):
+            st.markdown("**Evidence from the filing**")
+            st.caption("Keyword matches to check, not proven causes.")
+            evidence = find_evidence(passages, issuer)
+            for passage in evidence:
+                st.text(passage)
+            if not evidence:
+                st.info("No explanation found in the filing text for this company.")
+                with st.expander("Portfolio-wide commentary (not about this company)"):
+                    for passage in portfolio_context(passages):
+                        st.text(passage)
+
+        options = ["Not reviewed", "Confirmed", "Dismissed"]
+        with st.form(f"review-{selected_ticker}-{issuer}"):
+            choice = st.radio("Decision", options, index=options.index(decision), horizontal=True)
+            text = st.text_input("Note", value=note)
+            if st.form_submit_button("Save review", type="primary"):
+                save_decision(conn, selected_ticker, issuer, selected_period, choice, text)
+                st.rerun()
+
+    st.download_button("Download summary", "\n".join(report), f"{selected_ticker}_changes.md")
+    conn.close()
